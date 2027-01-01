@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from pyprobe.cyclers.column_maps import ColumnMap
+from pyprobe.rawdata import RawData
 
 
 class BaseCycler(BaseModel):
@@ -215,6 +216,8 @@ class BaseCycler(BaseModel):
         if not os.path.exists(str(self.output_data_path)) or self.overwrite_existing:
             t1 = time.time()
             pyprobe_dataframe = self.get_pyprobe_dataframe()
+            # Validate the mapped columns before creating or replacing the cache.
+            RawData(lf=pyprobe_dataframe.lazy(), info={})
             pyprobe_dataframe.write_parquet(
                 self.output_data_path,
                 compression=compression_dict[self.compression_priority],
