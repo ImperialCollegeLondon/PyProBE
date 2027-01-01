@@ -17,6 +17,7 @@ from pyprobe import cell
 from pyprobe._version import __version__
 from pyprobe.cyclers import column_maps
 from pyprobe.readme_processor import process_readme
+from pyprobe.utils import PyProBEValidationError
 
 
 @pytest.fixture
@@ -734,6 +735,55 @@ def test_import_from_cycler(cell_instance, mocker):
         overwrite_existing=False,
         extra_column_importers=extra_cycler_columns,
     )
+
+
+@pytest.fixture
+def arbin_data():
+    """Return a minimal cycler export with the required columns."""
+    return pl.DataFrame(
+        {
+            "Step Index": [1, 1],
+            "Test Time (s)": [0.0, 1.0],
+            "Current (A)": [1.0, 1.0],
+            "Voltage (V)": [3.5, 3.6],
+            "Charge Capacity (Ah)": [0.0, 1 / 3600],
+            "Discharge Capacity (Ah)": [0.0, 0.0],
+        }
+    )
+
+
+def test_import_from_cycler_missing_time_allows_retry(
+    cell_instance, tmp_path, arbin_data
+):
+    """A corrected CSV can be imported without explicitly overwriting the cache."""
+    path = tmp_path / "data.csv"
+    arbin_data.drop("Test Time (s)").write_csv(path)
+
+    with pytest.raises(PyProBEValidationError, match=r"Time \[s\]"):
+        cell_instance.import_from_cycler("test", "arbin", str(path))
+    assert not path.with_suffix(".parquet").exists()
+
+    arbin_data.write_csv(path)
+    cell_instance.import_from_cycler("test", "arbin", str(path))
+    assert cell_instance.procedure["test"].data["Time [s]"].to_list() == [0.0, 1.0]
+
+
+def test_import_from_cycler_invalid_overwrite_preserves_file(
+    cell_instance, tmp_path, arbin_data
+):
+    """A failed overwrite leaves the previous Parquet file intact."""
+    path = tmp_path / "data.csv"
+    arbin_data.write_csv(path)
+    cell_instance.import_from_cycler("test", "arbin", str(path))
+    parquet = path.with_suffix(".parquet")
+    original = parquet.read_bytes()
+
+    arbin_data.drop("Voltage (V)").write_csv(path)
+    with pytest.raises(PyProBEValidationError, match=r"Voltage \[V\]"):
+        cell_instance.import_from_cycler(
+            "test", "arbin", str(path), overwrite_existing=True
+        )
+    assert parquet.read_bytes() == original
 
 
 def test_process_cycler_data_generic(tmp_path):

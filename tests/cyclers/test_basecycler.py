@@ -201,7 +201,7 @@ def test_extra_column_importers():
     assert "Cycle" in cycler_instance.get_pyprobe_dataframe().columns
 
 
-def test_process(mocker, caplog, tmp_path):
+def test_process(mocker, caplog, tmp_path, sample_pyprobe_dataframe):
     """Test the process method."""
     output_path = tmp_path / "sample_data.parquet"
     cycler_instance = BaseCycler(
@@ -209,12 +209,7 @@ def test_process(mocker, caplog, tmp_path):
         output_data_path=str(output_path),
         column_importers=[],
     )
-    df = pl.DataFrame(
-        {
-            "a": [1, 2, 3],
-            "b": [4, 5, 6],
-        }
-    )
+    df = sample_pyprobe_dataframe
     mocker.patch(
         "pyprobe.cyclers.basecycler.BaseCycler.get_pyprobe_dataframe", return_value=df
     )
